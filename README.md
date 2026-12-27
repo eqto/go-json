@@ -192,19 +192,19 @@ jsonBytes := obj.Bytes() // []byte with the same JSON content
 ```go
 // Create JSON object with arrays
 obj := json.Object{
-    "tags": ["go", "json", "api"],
-    "scores": [95.5, 88.0, 76.5],
-    "users": [
+    "tags": []string{"go", "json", "api"},
+    "scores": []float64{95.5, 88.0, 76.5},
+    "users": []json.Object{
         {"id": 1, "name": "Alice"},
-        {"id": 2, "name": "Bob"}
-    ],
+        {"id": 2, "name": "Bob"},
+    },
 }
 
 // Get generic array
-tags := obj.GetArray("tags") // []any{"go", "json", "api"}
+fmt.Println(obj.GetArray("tags")) // [go json api]
 
 // Get integer array (converts float64 to int)
-scores := obj.GetIntArray("scores") // []int{95, 88, 76}
+fmt.Println(obj.GetIntArray("scores")) // [95 88 76]
 
 // Get object array
 users := obj.GetObjectArray("users") // []json.Object

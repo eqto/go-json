@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 )
 
@@ -141,68 +142,79 @@ func (o Object) GetString(key string) string {
 }
 
 // GetArray retrieves an array of any type from the JSON object by key.
-// It handles JSON arrays and returns them as []any.
+// It accepts decoded JSON arrays as well as typed Go slices and arrays.
 // Parameters:
 //   - key: the string key to look up in the object
 //
 // Returns:
 //   - a slice of any if the value is an array, or empty slice if not found or not convertible
 func (o Object) GetArray(key string) []interface{} {
-	if v, ok := o[key]; ok {
-		if arr, ok := v.([]interface{}); ok {
-			return arr
-		}
+	value := o[key]
+	if arr, ok := value.([]interface{}); ok {
+		return arr
 	}
-	return []interface{}{}
+
+	v := reflect.ValueOf(value)
+	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
+		return []interface{}{}
+	}
+	// encoding/json treats byte slices as base64 strings.
+	if v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8 {
+		return []interface{}{}
+	}
+	result := make([]interface{}, v.Len())
+	for i := range result {
+		result[i] = v.Index(i).Interface()
+	}
+	return result
 }
 
 // GetObjectArray retrieves an array of JSON objects from the JSON object by key.
-// It handles JSON arrays where each element should be a JSON object (map[string]any).
+// It accepts Object and map[string]interface{} elements, skipping nulls.
 // Parameters:
 //   - key: the string key to look up in the object
 //
 // Returns:
 //   - a slice of Object if the value is an array of objects, or empty slice if not found or not convertible
 func (o Object) GetObjectArray(key string) []Object {
-	if v, ok := o[key]; ok {
-		if arr, ok := v.([]interface{}); ok {
-			result := make([]Object, 0, len(arr))
-			for _, item := range arr {
-				if obj, ok := item.(map[string]interface{}); ok {
-					result = append(result, Object(obj))
-				}
-			}
-			return result
+	arr := o.GetArray(key)
+	result := make([]Object, 0, len(arr))
+	for _, item := range arr {
+		var obj Object
+		switch v := item.(type) {
+		case Object:
+			obj = v
+		case map[string]interface{}:
+			obj = Object(v)
+		}
+		if obj != nil {
+			result = append(result, obj)
 		}
 	}
-	return []Object{}
+	return result
 }
 
 // GetIntArray retrieves an array of integers from the JSON object by key.
-// It handles JSON arrays where numbers are typically parsed as float64.
+// It accepts int, int64 and float64 elements, truncating fractional parts.
 // Parameters:
 //   - key: the string key to look up in the object
 //
 // Returns:
 //   - a slice of integers if the value is a convertible array, or empty slice if not found or not convertible
 func (o Object) GetIntArray(key string) []int {
-	if v, ok := o[key]; ok {
-		if arr, ok := v.([]interface{}); ok {
-			result := make([]int, 0, len(arr))
-			for _, item := range arr {
-				switch val := item.(type) {
-				case float64:
-					result = append(result, int(val))
-				case int:
-					result = append(result, val)
-				case int64:
-					result = append(result, int(val))
-				}
-			}
-			return result
+	arr := o.GetArray(key)
+	result := make([]int, 0, len(arr))
+	for _, item := range arr {
+		switch val := item.(type) {
+		case float64:
+			result = append(result, int(val))
+		case int:
+			result = append(result, val)
+		case int64:
+			result = append(result, int(val))
 		}
 	}
-	return []int{}
+	return result
 }
 
 // String converts the JSON object to its string representation.
